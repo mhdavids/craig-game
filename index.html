@@ -67,6 +67,8 @@
 
   #game-wrapper {
     position: relative;
+    width: 100%;
+    max-width: 1100px;
     border-radius: 16px;
     overflow: hidden;
     box-shadow: 0 10px 40px rgba(0,0,0,0.6);
@@ -75,8 +77,76 @@
 
   canvas {
     display: block;
+    width: 100%;
+    height: auto;
     background: #87ceeb;
   }
+
+  /* ── Touch controls (hidden on desktop with mouse) ── */
+  #touch-controls {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    #touch-controls { display: block; }
+  }
+
+  #dpad {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    width: 130px;
+    height: 130px;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #dpad-base {
+    position: absolute;
+    inset: 0;
+    border: 3px solid rgba(255,255,255,0.55);
+    background: rgba(0,0,0,0.35);
+    border-radius: 50%;
+    backdrop-filter: blur(4px);
+  }
+  #dpad-thumb {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 54px; height: 54px;
+    margin-left: -27px; margin-top: -27px;
+    background: rgba(255,210,0,0.85);
+    border: 2px solid rgba(255,255,255,0.85);
+    border-radius: 50%;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    transition: transform 0.04s linear;
+  }
+
+  #mobile-throw {
+    position: absolute;
+    bottom: 22px;
+    right: 22px;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #f7971e, #ffd200);
+    color: #1a1a2e;
+    border: 3px solid #fff;
+    font-size: 0.95rem;
+    font-weight: 900;
+    letter-spacing: 1px;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: pointer;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.5);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #mobile-throw:active { transform: scale(0.92); }
 
   #instructions {
     margin-top: 10px;
@@ -161,6 +231,13 @@
   <canvas id="game" width="1100" height="600"></canvas>
   <div id="message-banner"></div>
   <div id="round-banner"></div>
+  <div id="touch-controls">
+    <div id="dpad">
+      <div id="dpad-base"></div>
+      <div id="dpad-thumb"></div>
+    </div>
+    <button id="mobile-throw" type="button" aria-label="Throw bag">THROW 🗑️</button>
+  </div>
 </div>
 
 <div id="instructions">
@@ -232,6 +309,61 @@ window.addEventListener('keyup', (e) => {
   keys[e.key.toLowerCase()] = false;
 });
 
+// ── Touch controls (virtual joystick + throw button)
+const dpadEl       = document.getElementById('dpad');
+const dpadThumbEl  = document.getElementById('dpad-thumb');
+const mobileThrow  = document.getElementById('mobile-throw');
+
+const dpadVec = { x: 0, y: 0, active: false };
+let dpadPointerId = null;
+
+function dpadUpdate(e) {
+  const rect = dpadEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const dx = e.clientX - cx;
+  const dy = e.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  const maxR = rect.width * 0.32;
+  if (dist > 8) {
+    const clamped = Math.min(dist, maxR);
+    dpadVec.x = dx / dist;
+    dpadVec.y = dy / dist;
+    dpadVec.active = true;
+    dpadThumbEl.style.transform = `translate(${dpadVec.x * clamped}px, ${dpadVec.y * clamped}px)`;
+  } else {
+    dpadVec.active = false;
+    dpadThumbEl.style.transform = 'translate(0, 0)';
+  }
+}
+
+dpadEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  dpadPointerId = e.pointerId;
+  dpadEl.setPointerCapture(e.pointerId);
+  dpadUpdate(e);
+});
+dpadEl.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== dpadPointerId) return;
+  e.preventDefault();
+  dpadUpdate(e);
+});
+function dpadRelease(e) {
+  if (e.pointerId !== dpadPointerId) return;
+  e.preventDefault();
+  dpadPointerId = null;
+  dpadVec.active = false;
+  dpadThumbEl.style.transform = 'translate(0, 0)';
+}
+dpadEl.addEventListener('pointerup', dpadRelease);
+dpadEl.addEventListener('pointercancel', dpadRelease);
+dpadEl.addEventListener('pointerleave', dpadRelease);
+
+mobileThrow.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  handleSpace();
+});
+
 // ═══════════════════════════════════════════════════════════════════════
 // LEVEL GENERATION
 // ═══════════════════════════════════════════════════════════════════════
@@ -296,13 +428,14 @@ function update(dt) {
   if (keys['arrowright'] || keys['d']) dx += 1;
   if (keys['arrowup']    || keys['w']) dy -= 1;
   if (keys['arrowdown']  || keys['s']) dy += 1;
+  if (dpadVec.active) { dx += dpadVec.x; dy += dpadVec.y; }
 
   if (dx || dy) {
     const len = Math.hypot(dx, dy);
     dx /= len; dy /= len;
     player.x += dx * player.speed;
     player.y += dy * player.speed;
-    if (dx !== 0) player.facing = dx > 0 ? 1 : -1;
+    if (Math.abs(dx) > 0.1) player.facing = dx > 0 ? 1 : -1;
   }
 
   // Clamp player to world
@@ -324,6 +457,7 @@ function update(dt) {
 
   // ── Mow grass (only when not carrying — Craig needs both hands)
   if (player.carrying === 0) {
+    let mowedThisFrame = false;
     for (const g of grassTiles) {
       if (g.mowed) continue;
       // Player circle overlaps tile?
@@ -332,11 +466,13 @@ function update(dt) {
       const d = Math.hypot(player.x - closestX, player.y - closestY);
       if (d < player.r - 4) {
         g.mowed = true;
+        mowedThisFrame = true;
         money += 1;
         spawnFloatingMoney(g.x + g.w / 2, g.y, '+$1', '#8aff8a');
         updateHUD();
       }
     }
+    if (mowedThisFrame) checkRoundComplete();
   }
 
   // ── Throw meter
@@ -785,17 +921,27 @@ function drawCraig(x, y, r, facing) {
   ctx.clip();
 
   if (craigReady) {
-    // Center & scale the photo on the head circle, flip when facing left
-    const imgW = r * 2.4;
-    const imgH = r * 2.4;
+    // Crop the photo to just Craig's face.
+    // FACE_CX / FACE_CY = face center in the source image, as fractions (0..1).
+    // drawW = drawn image width — bigger = more zoomed in.
+    const FACE_CX = 0.40;
+    const FACE_CY = 0.40;
+    const drawW   = r * 5.0;
+    const natW = craigImg.naturalWidth  || craigImg.width  || 1;
+    const natH = craigImg.naturalHeight || craigImg.height || 1;
+    const drawH = drawW * (natH / natW);
+
     ctx.save();
     if (facing === -1) {
-      ctx.translate(x, y);
+      // Mirror horizontally about x so face stays centered on the circle
+      ctx.translate(x, 0);
       ctx.scale(-1, 1);
-      ctx.drawImage(craigImg, -imgW / 2, -imgH / 2 - r * 0.05, imgW, imgH);
-    } else {
-      ctx.drawImage(craigImg, x - imgW / 2, y - imgH / 2 - r * 0.05, imgW, imgH);
+      ctx.translate(-x, 0);
     }
+    ctx.drawImage(craigImg,
+      x - FACE_CX * drawW,
+      y - FACE_CY * drawH,
+      drawW, drawH);
     ctx.restore();
   } else {
     ctx.fillStyle = '#f0c8a0';
