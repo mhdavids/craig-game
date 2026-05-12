@@ -924,9 +924,9 @@ function drawCraig(x, y, r, facing) {
     // Crop the photo to just Craig's face.
     // FACE_CX / FACE_CY = face center in the source image, as fractions (0..1).
     // drawW = drawn image width — bigger = more zoomed in.
-    const FACE_CX = 0.40;
+    const FACE_CX = 0.30;
     const FACE_CY = 0.40;
-    const drawW   = r * 5.0;
+    const drawW   = r * 4.0;
     const natW = craigImg.naturalWidth  || craigImg.width  || 1;
     const natH = craigImg.naturalHeight || craigImg.height || 1;
     const drawH = drawW * (natH / natW);
