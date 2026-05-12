@@ -267,9 +267,16 @@ const FLOOR_Y    = H - 20;
 
 // Craig photo for player sprite
 const craigImg = new Image();
-craigImg.src = 'craig.png';
+craigImg.crossOrigin = 'anonymous';
 let craigReady = false;
-craigImg.onload = () => { craigReady = true; };
+craigImg.onload  = () => { craigReady = true; };
+craigImg.onerror = () => {
+  // Fallback if local craig.png isn't reachable (e.g. preview sandbox)
+  if (!craigImg.src.includes('mhdavids.github.io')) {
+    craigImg.src = 'https://mhdavids.github.io/craig-game/craig.png';
+  }
+};
+craigImg.src = 'craig.png';
 
 // ═══════════════════════════════════════════════════════════════════════
 // STATE
@@ -924,9 +931,9 @@ function drawCraig(x, y, r, facing) {
     // Crop the photo to just Craig's face.
     // FACE_CX / FACE_CY = face center in the source image, as fractions (0..1).
     // drawW = drawn image width — bigger = more zoomed in.
-    const FACE_CX = 0.30;
-    const FACE_CY = 0.40;
-    const drawW   = r * 4.0;
+    const FACE_CX = 0.25;
+    const FACE_CY = 0.45;
+    const drawW   = r * 4.2;
     const natW = craigImg.naturalWidth  || craigImg.width  || 1;
     const natH = craigImg.naturalHeight || craigImg.height || 1;
     const drawH = drawW * (natH / natW);
