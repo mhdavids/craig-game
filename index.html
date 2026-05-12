@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Craig's Trash & Lawn Day</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #1b1f2a;
+    color: #fff;
+    overflow: hidden;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 12px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 8px;
+  }
+
+  h1 {
+    font-size: 1.8rem;
+    font-weight: 800;
+    letter-spacing: 1px;
+    background: linear-gradient(90deg, #f7971e, #ffd200, #f7971e);
+    background-size: 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 3s linear infinite;
+  }
+  @keyframes shimmer { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+
+  .subtitle {
+    font-size: 0.85rem;
+    color: #a0c4ff;
+    letter-spacing: 0.5px;
+    margin-top: 2px;
+  }
+
+  #hud {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+    background: rgba(0,0,0,0.45);
+    border: 2px solid #ffd200;
+    border-radius: 12px;
+    padding: 8px 16px;
+    margin-bottom: 8px;
+    font-weight: 700;
+    box-shadow: 0 4px 20px rgba(255,210,0,0.2);
+  }
+
+  .hud-item { display: flex; align-items: center; gap: 6px; font-size: 1rem; }
+  .hud-icon { font-size: 1.2rem; }
+  #money-display { color: #8aff8a; font-size: 1.3rem; text-shadow: 0 0 8px rgba(138,255,138,0.5); }
+  #carrying-display { color: #ffd200; }
+  #round-display { color: #ce93d8; }
+
+  #game-wrapper {
+    position: relative;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    border: 3px solid #2c3344;
+  }
+
+  canvas {
+    display: block;
+    background: #87ceeb;
+  }
+
+  #instructions {
+    margin-top: 10px;
+    font-size: 0.85rem;
+    color: rgba(255,255,255,0.7);
+    text-align: center;
+    max-width: 1100px;
+    line-height: 1.5;
+  }
+
+  kbd {
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.3);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: monospace;
+    font-size: 0.8rem;
+    color: #ffd200;
+  }
+
+  #message-banner {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.7);
+    border: 2px solid #ffd200;
+    border-radius: 10px;
+    padding: 8px 18px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: #ffd200;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    white-space: nowrap;
+  }
+  #message-banner.show { opacity: 1; }
+
+  #round-banner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0);
+    background: linear-gradient(135deg, #f7971e, #ffd200);
+    color: #1a1a2e;
+    border-radius: 18px;
+    padding: 22px 44px;
+    font-weight: 900;
+    font-size: 2.2rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    box-shadow: 0 10px 40px rgba(255,210,0,0.5);
+    pointer-events: none;
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    text-align: center;
+  }
+  #round-banner.show { transform: translate(-50%, -50%) scale(1); }
+  #round-banner .sub { display: block; font-size: 1rem; margin-top: 6px; font-weight: 700; }
+
+  @media (max-width: 1140px) {
+    h1 { font-size: 1.4rem; }
+    #hud { font-size: 0.85rem; gap: 12px; padding: 6px 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Craig's Trash &amp; Lawn Day</h1>
+  <div class="subtitle">Pick up bags · throw 'em in the dump · mow the lawn · stack that cash</div>
+</header>
+
+<div id="hud">
+  <div class="hud-item"><span class="hud-icon">💰</span><span id="money-display">$0</span></div>
+  <div class="hud-item"><span class="hud-icon">🗑️</span><span id="carrying-display">0 / 3 bags</span></div>
+  <div class="hud-item"><span class="hud-icon">🏆</span><span id="round-display">Round 1</span></div>
+</div>
+
+<div id="game-wrapper">
+  <canvas id="game" width="1100" height="600"></canvas>
+  <div id="message-banner"></div>
+  <div id="round-banner"></div>
+</div>
+
+<div id="instructions">
+  <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> or <kbd>WASD</kbd> to move Craig &nbsp;·&nbsp;
+  <kbd>SPACE</kbd> at the dumpster to throw a bag (stop the bar in the green zone!) &nbsp;·&nbsp;
+  Walk over bags to pick them up &nbsp;·&nbsp; Walk over tall grass to mow it
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+// SETUP
+// ═══════════════════════════════════════════════════════════════════════
+
+const canvas = document.getElementById('game');
+const ctx    = canvas.getContext('2d');
+const W = canvas.width;
+const H = canvas.height;
+
+// World zones (horizontal layout):
+//   YARD:   x = 0 .. 440  (house + tall grass + bags spawn here)
+//   ROAD:   x = 440 .. 760
+//   DUMP:   x = 760 .. 1100 (dumpster lives here)
+const YARD_END   = 440;
+const ROAD_END   = 760;
+const GROUND_Y   = 180;   // top of the walkable ground band
+const FLOOR_Y    = H - 20;
+
+// Craig photo for player sprite
+const craigImg = new Image();
+craigImg.src = 'craig.png';
+let craigReady = false;
+craigImg.onload = () => { craigReady = true; };
+
+// ═══════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════
+
+const player = {
+  x: 120,
+  y: 420,
+  r: 26,
+  speed: 3.4,
+  facing: 1, // 1 right, -1 left
+  carrying: 0,
+  maxCarry: 3,
+};
+
+let money = 0;
+let round = 1;
+
+let bags       = [];   // {x, y, r, wobble}
+let grassTiles = [];   // {x, y, w, h, mowed}
+let particles  = [];   // floating $ and effects
+let thrownBags = [];   // bags in flight
+
+let throwState = null; // null | { phase: 'meter' | 'flying', t, dir, pos }
+
+const TILE = 26;
+
+// Keyboard
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if ([' ', 'arrowup','arrowdown','arrowleft','arrowright'].includes(k)) e.preventDefault();
+  if (k === ' ') handleSpace();
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// LEVEL GENERATION
+// ═══════════════════════════════════════════════════════════════════════
+
+function spawnLevel() {
+  // Trash bags scattered in the yard
+  bags = [];
+  const bagCount = 5 + Math.min(3, round - 1);
+  for (let i = 0; i < bagCount; i++) {
+    bags.push({
+      x: 60 + Math.random() * (YARD_END - 100),
+      y: 260 + Math.random() * (FLOOR_Y - 280),
+      r: 16,
+      wobble: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // Tall grass tiles in the yard (a grid)
+  grassTiles = [];
+  const lawnLeft   = 50;
+  const lawnRight  = YARD_END - 30;
+  const lawnTop    = 260;
+  const lawnBottom = FLOOR_Y - 10;
+  for (let y = lawnTop; y < lawnBottom; y += TILE) {
+    for (let x = lawnLeft; x < lawnRight; x += TILE) {
+      grassTiles.push({ x, y, w: TILE, h: TILE, mowed: false });
+    }
+  }
+}
+
+spawnLevel();
+
+// ═══════════════════════════════════════════════════════════════════════
+// INPUT HANDLERS
+// ═══════════════════════════════════════════════════════════════════════
+
+function handleSpace() {
+  // If meter is up, lock it in
+  if (throwState && throwState.phase === 'meter') {
+    resolveThrow();
+    return;
+  }
+  // If at dumpster with bags, start meter
+  if (player.carrying > 0 && isAtDumpster()) {
+    throwState = { phase: 'meter', pos: 0, dir: 1 };
+  }
+}
+
+function isAtDumpster() {
+  // Dumpster is at x ~ 880..1020, y ~ 380..480
+  return player.x > 820 && player.x < 1040 && player.y > 340;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// UPDATE
+// ═══════════════════════════════════════════════════════════════════════
+
+function update(dt) {
+  // ── Player movement
+  let dx = 0, dy = 0;
+  if (keys['arrowleft']  || keys['a']) dx -= 1;
+  if (keys['arrowright'] || keys['d']) dx += 1;
+  if (keys['arrowup']    || keys['w']) dy -= 1;
+  if (keys['arrowdown']  || keys['s']) dy += 1;
+
+  if (dx || dy) {
+    const len = Math.hypot(dx, dy);
+    dx /= len; dy /= len;
+    player.x += dx * player.speed;
+    player.y += dy * player.speed;
+    if (dx !== 0) player.facing = dx > 0 ? 1 : -1;
+  }
+
+  // Clamp player to world
+  player.x = Math.max(player.r, Math.min(W - player.r, player.x));
+  player.y = Math.max(GROUND_Y + player.r, Math.min(FLOOR_Y - player.r, player.y));
+
+  // ── Pick up bags
+  for (let i = bags.length - 1; i >= 0; i--) {
+    const b = bags[i];
+    b.wobble += dt * 0.003;
+    const dist = Math.hypot(player.x - b.x, player.y - b.y);
+    if (dist < player.r + b.r && player.carrying < player.maxCarry) {
+      bags.splice(i, 1);
+      player.carrying++;
+      spawnPickupFX(b.x, b.y);
+      updateHUD();
+    }
+  }
+
+  // ── Mow grass (only when not carrying — Craig needs both hands)
+  if (player.carrying === 0) {
+    for (const g of grassTiles) {
+      if (g.mowed) continue;
+      // Player circle overlaps tile?
+      const closestX = Math.max(g.x, Math.min(player.x, g.x + g.w));
+      const closestY = Math.max(g.y, Math.min(player.y, g.y + g.h));
+      const d = Math.hypot(player.x - closestX, player.y - closestY);
+      if (d < player.r - 4) {
+        g.mowed = true;
+        money += 1;
+        spawnFloatingMoney(g.x + g.w / 2, g.y, '+$1', '#8aff8a');
+        updateHUD();
+      }
+    }
+  }
+
+  // ── Throw meter
+  if (throwState && throwState.phase === 'meter') {
+    throwState.pos += throwState.dir * 0.025;
+    if (throwState.pos >= 1) { throwState.pos = 1; throwState.dir = -1; }
+    if (throwState.pos <= 0) { throwState.pos = 0; throwState.dir = 1; }
+  }
+
+  // ── Thrown bags in flight
+  for (let i = thrownBags.length - 1; i >= 0; i--) {
+    const tb = thrownBags[i];
+    tb.t += dt * 0.001;
+    // Parabolic arc from start to land
+    const u = Math.min(1, tb.t / tb.duration);
+    tb.x = tb.x0 + (tb.x1 - tb.x0) * u;
+    tb.y = tb.y0 + (tb.y1 - tb.y0) * u - tb.arc * Math.sin(Math.PI * u);
+    if (u >= 1) {
+      // Landed — resolve
+      if (tb.success) {
+        money += tb.payout;
+        spawnFloatingMoney(tb.x, tb.y - 20, '+$' + tb.payout, '#8aff8a');
+        spawnDumpsterPoof(tb.x, tb.y);
+      } else {
+        spawnSplat(tb.x, tb.y);
+        // Failed bag drops on ground at dump zone (lost, no money)
+      }
+      thrownBags.splice(i, 1);
+      updateHUD();
+      checkRoundComplete();
+    }
+  }
+
+  // ── Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.t += dt;
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += p.gravity;
+    p.alpha = Math.max(0, 1 - p.t / p.life);
+    if (p.t >= p.life) particles.splice(i, 1);
+  }
+}
+
+function resolveThrow() {
+  // throwState.pos: 0..1. Sweet zone is 0.40..0.60, perfect 0.47..0.53
+  const p = throwState.pos;
+  let success = true, payout = 5;
+  if (p >= 0.47 && p <= 0.53)       { payout = 15; }    // PERFECT
+  else if (p >= 0.38 && p <= 0.62)  { payout = 8;  }    // GOOD
+  else if (p >= 0.28 && p <= 0.72)  { payout = 4;  }    // OK
+  else                              { success = false; payout = 0; } // MISS
+
+  // Launch a thrown bag
+  const tb = {
+    x0: player.x, y0: player.y - 10,
+    x1: success ? 940 : (920 + (Math.random() - 0.5) * 200),
+    y1: success ? 405 : 540,
+    arc: 130,
+    t: 0, duration: 0.7,
+    success, payout,
+    x: player.x, y: player.y - 10,
+  };
+  thrownBags.push(tb);
+  player.carrying--;
+  throwState = null;
+
+  if (success) {
+    if (payout >= 15)      showBanner('PERFECT THROW! +$15');
+    else if (payout >= 8)  showBanner('Nice throw! +$' + payout);
+    else                   showBanner('Got it in! +$' + payout);
+  } else {
+    showBanner('Whoops — missed!');
+  }
+  updateHUD();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PARTICLES & FX
+// ═══════════════════════════════════════════════════════════════════════
+
+function spawnFloatingMoney(x, y, text, color) {
+  particles.push({
+    type: 'text', text, color,
+    x, y,
+    vx: (Math.random() - 0.5) * 0.6,
+    vy: -1.6,
+    gravity: 0.03,
+    t: 0, life: 900, alpha: 1,
+    size: 18,
+  });
+}
+
+function spawnPickupFX(x, y) {
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI * 2 * i) / 8;
+    particles.push({
+      type: 'spark', color: '#ffd200',
+      x, y,
+      vx: Math.cos(a) * 2.5, vy: Math.sin(a) * 2.5,
+      gravity: 0.05,
+      t: 0, life: 500, alpha: 1, size: 4,
+    });
+  }
+}
+
+function spawnDumpsterPoof(x, y) {
+  for (let i = 0; i < 14; i++) {
+    particles.push({
+      type: 'spark', color: i % 2 ? '#8aff8a' : '#ffd200',
+      x, y,
+      vx: (Math.random() - 0.5) * 4,
+      vy: -Math.random() * 4 - 1,
+      gravity: 0.12,
+      t: 0, life: 700, alpha: 1, size: 4 + Math.random() * 3,
+    });
+  }
+}
+
+function spawnSplat(x, y) {
+  for (let i = 0; i < 10; i++) {
+    particles.push({
+      type: 'spark', color: '#6b4a2b',
+      x, y,
+      vx: (Math.random() - 0.5) * 3,
+      vy: -Math.random() * 2 - 0.5,
+      gravity: 0.15,
+      t: 0, life: 600, alpha: 1, size: 3 + Math.random() * 2,
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// ROUND COMPLETE
+// ═══════════════════════════════════════════════════════════════════════
+
+function checkRoundComplete() {
+  const noBags    = bags.length === 0 && player.carrying === 0 && thrownBags.length === 0;
+  const lawnMowed = grassTiles.every(g => g.mowed);
+  if (noBags && lawnMowed) {
+    const bonus = 25 + round * 5;
+    money += bonus;
+    updateHUD();
+    showRoundBanner(`ROUND ${round} COMPLETE! +$${bonus} BONUS`);
+    setTimeout(() => {
+      round++;
+      spawnLevel();
+      updateHUD();
+    }, 2200);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// DRAWING
+// ═══════════════════════════════════════════════════════════════════════
+
+function draw() {
+  // ── Sky gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  sky.addColorStop(0, '#7ec8ee');
+  sky.addColorStop(1, '#bfe6f7');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, GROUND_Y);
+
+  // ── Clouds
+  drawCloud(120, 60, 1);
+  drawCloud(420, 90, 0.8);
+  drawCloud(700, 50, 1.1);
+  drawCloud(960, 80, 0.7);
+
+  // ── Sun
+  ctx.fillStyle = '#ffe066';
+  ctx.beginPath();
+  ctx.arc(1020, 70, 32, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ── Ground bands by zone
+  // Yard grass
+  ctx.fillStyle = '#5fa84a';
+  ctx.fillRect(0, GROUND_Y, YARD_END, H - GROUND_Y);
+  // Road
+  ctx.fillStyle = '#4a4a55';
+  ctx.fillRect(YARD_END, GROUND_Y, ROAD_END - YARD_END, H - GROUND_Y);
+  // Road stripes
+  ctx.fillStyle = '#ffd200';
+  for (let x = YARD_END + 10; x < ROAD_END - 10; x += 40) {
+    ctx.fillRect(x, GROUND_Y + (H - GROUND_Y) / 2 - 3, 22, 6);
+  }
+  // Curb lines
+  ctx.fillStyle = '#2c2c34';
+  ctx.fillRect(YARD_END - 4, GROUND_Y, 4, H - GROUND_Y);
+  ctx.fillRect(ROAD_END, GROUND_Y, 4, H - GROUND_Y);
+  // Dump area (dirt)
+  ctx.fillStyle = '#a17d4a';
+  ctx.fillRect(ROAD_END + 4, GROUND_Y, W - ROAD_END - 4, H - GROUND_Y);
+  // Dirt speckles
+  ctx.fillStyle = '#7a5a32';
+  for (let i = 0; i < 40; i++) {
+    const sx = ROAD_END + 8 + (i * 137) % (W - ROAD_END - 12);
+    const sy = GROUND_Y + 8 + (i * 53) % (H - GROUND_Y - 16);
+    ctx.fillRect(sx, sy, 3, 3);
+  }
+
+  // ── House (top-left of yard)
+  drawHouse(60, GROUND_Y - 110);
+
+  // ── Tree
+  drawTree(360, GROUND_Y - 5);
+
+  // ── Lawn tiles (only un-mowed shown as tall grass)
+  for (const g of grassTiles) {
+    if (g.mowed) {
+      // Short grass — slightly different shade so you can see progress
+      ctx.fillStyle = '#6fc05a';
+      ctx.fillRect(g.x, g.y, g.w, g.h);
+    } else {
+      drawTallGrassTile(g.x, g.y, g.w, g.h);
+    }
+  }
+
+  // ── Dumpster
+  drawDumpster(820, GROUND_Y + 60);
+
+  // ── Trash bags on ground
+  for (const b of bags) {
+    drawTrashBag(b.x, b.y, b.r, b.wobble);
+  }
+
+  // ── Thrown bags
+  for (const tb of thrownBags) {
+    drawTrashBag(tb.x, tb.y, 14, 0);
+  }
+
+  // ── Player (Craig)
+  drawCraig(player.x, player.y, player.r, player.facing);
+  // Carrying badges above Craig
+  drawCarriedBags(player.x, player.y - player.r - 18, player.carrying);
+
+  // ── Particles
+  for (const p of particles) {
+    ctx.save();
+    ctx.globalAlpha = p.alpha;
+    if (p.type === 'text') {
+      ctx.fillStyle = p.color;
+      ctx.font = `bold ${p.size}px 'Segoe UI', sans-serif`;
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = 3;
+      ctx.textAlign = 'center';
+      ctx.strokeText(p.text, p.x, p.y);
+      ctx.fillText(p.text, p.x, p.y);
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ── Throw meter
+  if (throwState && throwState.phase === 'meter') {
+    drawThrowMeter();
+  }
+
+  // ── Interaction hint
+  if (player.carrying > 0 && isAtDumpster() && !throwState) {
+    drawHint(player.x, player.y - player.r - 36, 'Press SPACE to throw!');
+  }
+}
+
+function drawCloud(x, y, scale) {
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  ctx.arc(x,        y,        22 * scale, 0, Math.PI * 2);
+  ctx.arc(x + 26*scale, y - 6*scale, 26 * scale, 0, Math.PI * 2);
+  ctx.arc(x + 54*scale, y,        22 * scale, 0, Math.PI * 2);
+  ctx.arc(x + 28*scale, y + 8*scale, 20 * scale, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawHouse(x, y) {
+  // Body
+  ctx.fillStyle = '#e8d8a6';
+  ctx.fillRect(x, y + 40, 180, 100);
+  // Roof
+  ctx.fillStyle = '#9c3b2e';
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y + 40);
+  ctx.lineTo(x + 90, y - 10);
+  ctx.lineTo(x + 190, y + 40);
+  ctx.closePath();
+  ctx.fill();
+  // Door
+  ctx.fillStyle = '#5a3a22';
+  ctx.fillRect(x + 78, y + 90, 28, 50);
+  // Doorknob
+  ctx.fillStyle = '#ffd200';
+  ctx.beginPath();
+  ctx.arc(x + 100, y + 116, 2, 0, Math.PI * 2);
+  ctx.fill();
+  // Windows
+  ctx.fillStyle = '#9bd9ff';
+  ctx.fillRect(x + 16, y + 60, 32, 28);
+  ctx.fillRect(x + 132, y + 60, 32, 28);
+  ctx.strokeStyle = '#3c5a78';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 16, y + 60, 32, 28);
+  ctx.strokeRect(x + 132, y + 60, 32, 28);
+  // Chimney
+  ctx.fillStyle = '#7a2920';
+  ctx.fillRect(x + 140, y + 5, 18, 30);
+}
+
+function drawTree(x, y) {
+  // Trunk
+  ctx.fillStyle = '#5a3a22';
+  ctx.fillRect(x - 6, y - 50, 12, 50);
+  // Leaves
+  ctx.fillStyle = '#3a7d3a';
+  ctx.beginPath();
+  ctx.arc(x - 12, y - 60, 22, 0, Math.PI * 2);
+  ctx.arc(x + 14, y - 64, 24, 0, Math.PI * 2);
+  ctx.arc(x,       y - 80, 22, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawTallGrassTile(x, y, w, h) {
+  // Base
+  ctx.fillStyle = '#5fa84a';
+  ctx.fillRect(x, y, w, h);
+  // Tall blades
+  ctx.strokeStyle = '#2f7d2f';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const bx = x + 4 + i * 5;
+    ctx.moveTo(bx, y + h);
+    ctx.lineTo(bx - 1, y + 4);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = '#3a8a3a';
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const bx = x + 6 + i * 5;
+    ctx.moveTo(bx, y + h);
+    ctx.lineTo(bx + 1, y + 7);
+  }
+  ctx.stroke();
+}
+
+function drawDumpster(x, y) {
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(x + 110, y + 130, 110, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Body
+  ctx.fillStyle = '#3c5a4a';
+  ctx.fillRect(x, y + 20, 220, 110);
+  // Top opening (dark)
+  ctx.fillStyle = '#1a2620';
+  ctx.fillRect(x + 6, y + 14, 208, 18);
+  // Lid (open, tilted back)
+  ctx.fillStyle = '#2d4838';
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y + 18);
+  ctx.lineTo(x + 226, y + 18);
+  ctx.lineTo(x + 220, y - 26);
+  ctx.lineTo(x, y - 26);
+  ctx.closePath();
+  ctx.fill();
+  // Ridges
+  ctx.strokeStyle = '#2a4434';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(x + 10 + i * 44, y + 36);
+    ctx.lineTo(x + 10 + i * 44, y + 124);
+    ctx.stroke();
+  }
+  // Wheels
+  ctx.fillStyle = '#1a1a1a';
+  ctx.beginPath();
+  ctx.arc(x + 26, y + 132, 9, 0, Math.PI * 2);
+  ctx.arc(x + 194, y + 132, 9, 0, Math.PI * 2);
+  ctx.fill();
+  // Recycling/trash label
+  ctx.fillStyle = '#ffd200';
+  ctx.font = 'bold 14px Segoe UI';
+  ctx.textAlign = 'center';
+  ctx.fillText('DUMP', x + 110, y + 80);
+}
+
+function drawTrashBag(x, y, r, wobble) {
+  const w = Math.sin(wobble) * 1.2;
+  ctx.save();
+  ctx.translate(x, y);
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(0, r * 0.9, r * 0.9, r * 0.25, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Body
+  ctx.fillStyle = '#1f1f24';
+  ctx.beginPath();
+  ctx.ellipse(0, 2 + w, r * 0.9, r * 1.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Highlight
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.3, -r * 0.2 + w, r * 0.25, r * 0.5, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  // Tie at top
+  ctx.fillStyle = '#1f1f24';
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.3, -r * 0.7 + w);
+  ctx.lineTo(0, -r * 1.1 + w);
+  ctx.lineTo(r * 0.3, -r * 0.7 + w);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawCraig(x, y, r, facing) {
+  // Drop shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.95, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Body (sanitation green) — small shoulders below the head
+  ctx.fillStyle = '#2c4d2c';
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.6, r * 1.05, r * 0.55, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // High-vis vest accents
+  ctx.fillStyle = '#ffd200';
+  ctx.fillRect(x - r * 1.0, y + r * 0.55, r * 2.0, r * 0.18);
+
+  // Head circle clipping the photo
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.clip();
+
+  if (craigReady) {
+    // Center & scale the photo on the head circle, flip when facing left
+    const imgW = r * 2.4;
+    const imgH = r * 2.4;
+    ctx.save();
+    if (facing === -1) {
+      ctx.translate(x, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(craigImg, -imgW / 2, -imgH / 2 - r * 0.05, imgW, imgH);
+    } else {
+      ctx.drawImage(craigImg, x - imgW / 2, y - imgH / 2 - r * 0.05, imgW, imgH);
+    }
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#f0c8a0';
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  ctx.restore();
+
+  // Head outline
+  ctx.strokeStyle = '#1a1a1a';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawCarriedBags(x, y, count) {
+  for (let i = 0; i < count; i++) {
+    const ox = (i - (count - 1) / 2) * 16;
+    drawTrashBag(x + ox, y, 10, 0);
+  }
+}
+
+function drawThrowMeter() {
+  const mw = 320, mh = 22;
+  const mx = W / 2 - mw / 2;
+  const my = H - 70;
+  // Frame
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillRect(mx - 6, my - 6, mw + 12, mh + 12);
+  // Background bar
+  ctx.fillStyle = '#7a2424';
+  ctx.fillRect(mx, my, mw, mh);
+  // OK zone
+  ctx.fillStyle = '#c97a1a';
+  ctx.fillRect(mx + mw * 0.28, my, mw * 0.44, mh);
+  // Good zone
+  ctx.fillStyle = '#3a9a3a';
+  ctx.fillRect(mx + mw * 0.38, my, mw * 0.24, mh);
+  // Perfect zone
+  ctx.fillStyle = '#ffd200';
+  ctx.fillRect(mx + mw * 0.47, my, mw * 0.06, mh);
+  // Cursor
+  const cx = mx + mw * throwState.pos;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(cx - 2, my - 5, 4, mh + 10);
+  // Label
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 14px Segoe UI';
+  ctx.textAlign = 'center';
+  ctx.fillText('Press SPACE to throw!', W / 2, my - 14);
+}
+
+function drawHint(x, y, text) {
+  ctx.save();
+  ctx.font = 'bold 13px Segoe UI';
+  ctx.textAlign = 'center';
+  const w = ctx.measureText(text).width + 18;
+  ctx.fillStyle = 'rgba(0,0,0,0.75)';
+  ctx.fillRect(x - w / 2, y - 14, w, 22);
+  ctx.fillStyle = '#ffd200';
+  ctx.fillText(text, x, y + 2);
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// HUD / BANNERS
+// ═══════════════════════════════════════════════════════════════════════
+
+function updateHUD() {
+  document.getElementById('money-display').textContent     = '$' + money;
+  document.getElementById('carrying-display').textContent  = `${player.carrying} / ${player.maxCarry} bags`;
+  document.getElementById('round-display').textContent     = 'Round ' + round;
+}
+updateHUD();
+
+let bannerTimer = null;
+function showBanner(text) {
+  const el = document.getElementById('message-banner');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => el.classList.remove('show'), 1400);
+}
+
+function showRoundBanner(text) {
+  const el = document.getElementById('round-banner');
+  el.innerHTML = text + '<span class="sub">Stand by — next round loading…</span>';
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// GAME LOOP
+// ═══════════════════════════════════════════════════════════════════════
+
+let lastT = performance.now();
+function loop(t) {
+  const dt = Math.min(40, t - lastT);
+  lastT = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
